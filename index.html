@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pokETH Creatures</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+  :root {
+    --bg: #12141C; --bg2: #1B1E2B; --card: #232738; --line: #34394F;
+    --text: #EDEFF5; --muted: #A6AEC2;
+    --happy: #B8F27C; --playful: #7CD8F2; --sleepy: #C9A6FF; --hungry: #FF9466;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 'DM Sans', system-ui, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  h1 { font: 700 28px 'Silkscreen', monospace; letter-spacing: 1px; margin: 0; }
+  h2 { font: 700 18px 'Silkscreen', monospace; letter-spacing: 1px; margin: 40px 0 16px; color: var(--muted); }
+  .sub { color: var(--muted); margin: 0 0 8px; }
+  .mono { font-family: 'JetBrains Mono', monospace; font-size: 13px; }
+  a { color: var(--playful); }
+  button {
+    font: 700 14px 'DM Sans', sans-serif; border: 0; border-radius: 10px; padding: 10px 16px;
+    background: var(--happy); color: #12141C; cursor: pointer;
+  }
+  button.secondary { background: var(--card); color: var(--text); border: 1px solid var(--line); }
+  button:disabled { opacity: .5; cursor: default; }
+  input {
+    font: 15px 'DM Sans', sans-serif; background: var(--bg2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; width: 160px;
+  }
+  .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .status { min-height: 24px; margin: 12px 0 0; color: var(--muted); }
+  .status.error { color: var(--hungry); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--card); border-radius: 16px; padding: 16px; display: flex; flex-direction: column;
+    align-items: center; gap: 6px; text-align: center; border: 2px solid transparent;
+  }
+  .card.mine { border-color: var(--happy); }
+  .card.flash { animation: flash 1.2s ease-out; }
+  @keyframes flash { from { box-shadow: 0 0 0 6px rgba(184,242,124,.6); } to { box-shadow: 0 0 0 0 rgba(184,242,124,0); } }
+  .sprite { width: 96px; height: 96px; image-rendering: pixelated; }
+  .sprite svg { width: 100%; height: 100%; display: block; border-radius: 8px; }
+  .name { font-size: 20px; font-weight: 700; }
+  .mood { font: 700 14px 'Silkscreen', monospace; letter-spacing: 1px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .card button { margin-top: 6px; width: 100%; }
+  .empty { color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; color: var(--muted); font-size: 14px; margin-top: 8px; }
+  .legend b { font-family: 'Silkscreen', monospace; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>pokETH Creatures</h1>
+      <p class="sub">Eure NFT-Haustiere auf Sepolia, direkt von der Chain gelesen.</p>
+    </div>
+    <button id="connect">Mit MetaMask verbinden</button>
+  </header>
+  <div class="legend">
+    <span><b style="color:var(--happy)">happy</b> unter 6 h</span>
+    <span><b style="color:var(--playful)">playful</b> unter 24 h</span>
+    <span><b style="color:var(--sleepy)">sleepy</b> unter 3 Tagen</span>
+    <span><b style="color:var(--hungry)">hungry</b> danach</span>
+    <span>· seit der letzten Pflege (Füttern, Minten, Erhalten)</span>
+  </div>
+  <p id="status" class="status"></p>
+
+  <section id="mine-section" hidden>
+    <h2>Meine Kreaturen</h2>
+    <div id="mine" class="grid"></div>
+  </section>
+
+  <section>
+    <h2>Alle Kreaturen</h2>
+    <div class="bar" style="margin-bottom:16px;">
+      <input id="search" type="number" min="1" placeholder="Token-ID">
+      <button id="reload" class="secondary">Neu laden</button>
+    </div>
+    <div id="all" class="grid"><p class="empty">Lade von der Chain …</p></div>
+  </section>
+
+  <footer>
+    Contract <a class="mono" target="_blank" rel="noopener" href="https://sepolia.etherscan.io/address/0x21Ee3B3fCe771Ca5CBA742ee9ECA530Fd8A59532">0x21Ee3B3fCe771Ca5CBA742ee9ECA530Fd8A59532</a> (Sepolia) ·
+    Bilder und Stimmung kommen direkt aus dem Contract, es gibt keinen Server.
+  </footer>
+</main>
+
+<script>
+// Reads go to a public Sepolia RPC node, so the page works without a wallet.
+// Only feeding needs MetaMask: it signs and sends the transaction.
+const CONTRACT = "0x21Ee3B3fCe771Ca5CBA742ee9ECA530Fd8A59532";
+const CHAIN_ID = "0xaa36a7"; // Sepolia, 11155111
+const RPCS = ["https://ethereum-sepolia-rpc.publicnode.com", "https://sepolia.drpc.org"];
+const SEL = {
+  totalSupply: "0x18160ddd", ownerOf: "0x6352211e", nameOf: "0x051a2664", svg: "0x44b285db",
+  lastCare: "0xc36b8273", feed: "0xf59dfdfb",
+};
+const MOODS = [
+  { name: "happy", color: "var(--happy)", until: 6 * 3600 },
+  { name: "playful", color: "var(--playful)", until: 24 * 3600 },
+  { name: "sleepy", color: "var(--sleepy)", until: 3 * 86400 },
+  { name: "hungry", color: "var(--hungry)", until: Infinity },
+];
+
+const $ = (id) => document.getElementById(id);
+let account = null;  // connected address, lower case
+let creatures = [];  // [{ id, owner, name, svg, lastCare }]
+let svgCache = {};   // the picture only depends on the token id
+
+// ---------- JSON-RPC ----------
+let rpcIndex = 0;
+async function rpcBatch(calls) {
+  // calls: [{ method, params }]; returns the results in order, sent in chunks of 40
+  const out = [];
+  for (let i = 0; i < calls.length; i += 40) {
+    const chunk = calls.slice(i, i + 40).map((c, j) => ({ jsonrpc: "2.0", id: i + j, ...c }));
+    let lastErr;
+    for (let attempt = 0; attempt < RPCS.length * 2; attempt++) {
+      const url = RPCS[(rpcIndex + attempt) % RPCS.length];
+      try {
+        const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(chunk) });
+        const json = await res.json();
+        if (!Array.isArray(json)) throw new Error(json?.error?.message || "unexpected answer");
+        json.sort((a, b) => a.id - b.id);
+        if (json.some((r) => r.error && !/revert/i.test(r.error.message))) throw new Error(json.find((r) => r.error).error.message);
+        out.push(...json.map((r) => (r.error ? null : r.result)));
+        rpcIndex = (rpcIndex + attempt) % RPCS.length;
+        lastErr = null;
+        break;
+      } catch (err) { lastErr = err; await new Promise((r) => setTimeout(r, 600)); }
+    }
+    if (lastErr) throw lastErr;
+  }
+  return out;
+}
+const call = (selector, id) => ({
+  method: "eth_call",
+  params: [{ to: CONTRACT, data: selector + (id === undefined ? "" : BigInt(id).toString(16).padStart(64, "0")) }, "latest"],
+});
+
+// ---------- ABI decoding for the few return types used here ----------
+const word = (hex, i) => hex.slice(2 + i * 64, 2 + (i + 1) * 64);
+const decodeUint = (hex) => (hex && hex !== "0x" ? BigInt("0x" + word(hex, 0)) : null);
+const decodeAddress = (hex) => (hex && hex.length >= 66 ? "0x" + word(hex, 0).slice(24) : null);
+function decodeString(hex) {
+  if (!hex || hex === "0x") return null;
+  const offset = Number(BigInt("0x" + word(hex, 0))) / 32;
+  const length = Number(BigInt("0x" + word(hex, offset)));
+  const data = hex.slice(2 + (offset + 1) * 64, 2 + (offset + 1) * 64 + length * 2);
+  const bytes = new Uint8Array(data.match(/../g)?.map((b) => parseInt(b, 16)) ?? []);
+  return new TextDecoder().decode(bytes);
+}
+
+// ---------- loading ----------
+async function load() {
+  setStatus("Lade von der Chain …");
+  const [supplyHex, blockHex] = await rpcBatch([call(SEL.totalSupply), { method: "eth_getBlockByNumber", params: ["latest", false] }]);
+  const supply = Number(decodeUint(supplyHex));
+  const ids = Array.from({ length: supply }, (_, i) => i + 1);
+  const needSvg = ids.filter((id) => !svgCache[id]);
+  const results = await rpcBatch([
+    ...ids.flatMap((id) => [call(SEL.ownerOf, id), call(SEL.nameOf, id), call(SEL.lastCare, id)]),
+    ...needSvg.map((id) => call(SEL.svg, id)),
+  ]);
+  needSvg.forEach((id, i) => (svgCache[id] = decodeString(results[ids.length * 3 + i])));
+  window.chainNow = Number(BigInt(blockHex.timestamp)); // mood is relative to block time, as in the contract
+  creatures = ids.map((id, i) => ({
+    id,
+    owner: decodeAddress(results[i * 3])?.toLowerCase(),
+    name: decodeString(results[i * 3 + 1]),
+    lastCare: Number(decodeUint(results[i * 3 + 2])),
+  }));
+  render();
+  setStatus(`${supply} Kreaturen geladen · Stand Block-Zeit ${new Date(window.chainNow * 1000).toLocaleTimeString("de-CH")}`);
+}
+
+function moodOf(c) {
+  const age = window.chainNow - c.lastCare;
+  return MOODS.find((m) => age < m.until);
+}
+function ago(seconds) {
+  if (seconds < 90) return "gerade eben";
+  if (seconds < 5400) return `vor ${Math.round(seconds / 60)} min`;
+  if (seconds < 172800) return `vor ${Math.round(seconds / 3600)} h`;
+  return `vor ${Math.round(seconds / 86400)} Tagen`;
+}
+const short = (a) => a.slice(0, 6) + "…" + a.slice(-4);
+
+function card(c, withFeed) {
+  const m = moodOf(c);
+  const el = document.createElement("div");
+  el.className = "card" + (account && c.owner === account ? " mine" : "");
+  el.id = (withFeed ? "mine-" : "all-") + c.id;
+  el.innerHTML = `
+    <div class="sprite">${svgCache[c.id] ?? ""}</div>
+    <div class="name"></div>
+    <div class="mood" style="color:${m.color}">#${c.id} · ${m.name}</div>
+    <div class="meta">gepflegt ${ago(window.chainNow - c.lastCare)}</div>
+    <div class="meta mono">${short(c.owner)}</div>`;
+  el.querySelector(".name").textContent = c.name; // names come from the chain: set as text, not HTML
+  if (withFeed) {
+    const b = document.createElement("button");
+    b.textContent = "Füttern";
+    b.onclick = () => feed(c.id, b);
+    el.append(b);
+  }
+  return el;
+}
+
+function render() {
+  const q = $("search").value.trim();
+  const list = q ? creatures.filter((c) => String(c.id) === q) : creatures;
+  $("all").replaceChildren(...(list.length ? list.map((c) => card(c, false)) : [Object.assign(document.createElement("p"), { className: "empty", textContent: "Keine Kreatur mit dieser ID." })]));
+  if (account) {
+    const mine = creatures.filter((c) => c.owner === account);
+    $("mine-section").hidden = false;
+    $("mine").replaceChildren(...(mine.length
+      ? mine.map((c) => card(c, true))
+      : [Object.assign(document.createElement("p"), { className: "empty", textContent: `Zu ${short(account)} gehört noch keine Kreatur.` })]));
+  }
+}
+
+function setStatus(text, error = false) {
+  $("status").textContent = text;
+  $("status").className = "status" + (error ? " error" : "");
+}
+
+// ---------- wallet ----------
+async function ensureSepolia() {
+  const current = await ethereum.request({ method: "eth_chainId" });
+  if (current === CHAIN_ID) return;
+  try {
+    await ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_ID }] });
+  } catch (err) {
+    if (err.code !== 4902) throw err;
+    await ethereum.request({ method: "wallet_addEthereumChain", params: [{
+      chainId: CHAIN_ID, chainName: "Sepolia", nativeCurrency: { name: "Sepolia ETH", symbol: "SepoliaETH", decimals: 18 },
+      rpcUrls: [RPCS[0]], blockExplorerUrls: ["https://sepolia.etherscan.io"],
+    }] });
+  }
+}
+
+async function connect() {
+  if (!window.ethereum) {
+    setStatus("Keine Wallet gefunden. Öffnet die Seite in einem Browser mit MetaMask, oder in der MetaMask-App unter «Browser».", true);
+    return;
+  }
+  try {
+    const [addr] = await ethereum.request({ method: "eth_requestAccounts" });
+    await ensureSepolia();
+    account = addr.toLowerCase();
+    $("connect").textContent = short(addr);
+    $("connect").className = "secondary";
+    render();
+    const n = creatures.filter((c) => c.owner === account).length;
+    setStatus(`Verbunden mit ${short(addr)} · ${n} Kreatur${n === 1 ? "" : "en"}`);
+    $("mine-section").scrollIntoView({ behavior: "smooth" });
+  } catch (err) {
+    setStatus("Verbinden abgebrochen: " + (err.message || err), true);
+  }
+}
+
+async function feed(id, button) {
+  button.disabled = true;
+  try {
+    await ensureSepolia();
+    setStatus(`Bestätigt das Füttern von #${id} in MetaMask …`);
+    const hash = await ethereum.request({ method: "eth_sendTransaction", params: [{
+      from: account, to: CONTRACT, data: SEL.feed + BigInt(id).toString(16).padStart(64, "0"),
+    }] });
+    setStatus(`Gesendet, warte auf den nächsten Block (ca. 12 s) … ${hash.slice(0, 10)}…`);
+    let receipt = null;
+    while (!receipt) {
+      await new Promise((r) => setTimeout(r, 3000));
+      [receipt] = await rpcBatch([{ method: "eth_getTransactionReceipt", params: [hash] }]);
+    }
+    // a failed transaction still lands in a block, so check its status
+    if (receipt.status !== "0x1") throw new Error("Die Transaktion ist fehlgeschlagen (nur der Besitzer darf füttern).");
+    await load();
+    document.getElementById("mine-" + id)?.classList.add("flash");
+    setStatus(`#${id} ist gefüttert und wieder happy. Transaktion: ${hash.slice(0, 10)}…`);
+  } catch (err) {
+    setStatus("Füttern fehlgeschlagen: " + (err.message || err), true);
+    button.disabled = false;
+  }
+}
+
+if (window.ethereum) {
+  ethereum.on?.("accountsChanged", (accs) => {
+    account = accs[0]?.toLowerCase() ?? null;
+    if (!account) { $("connect").textContent = "Mit MetaMask verbinden"; $("connect").className = ""; $("mine-section").hidden = true; }
+    else $("connect").textContent = short(account);
+    render();
+  });
+}
+
+$("connect").onclick = connect;
+$("reload").onclick = () => load().catch((e) => setStatus("Laden fehlgeschlagen: " + e.message, true));
+$("search").oninput = render;
+load().catch((e) => setStatus("Laden fehlgeschlagen: " + e.message, true));
+</script>
+</body>
+</html>
